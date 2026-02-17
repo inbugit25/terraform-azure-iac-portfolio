@@ -1,0 +1,3 @@
+project     = "demoapp"
+environment = "dev"
+location    = "eastus2"

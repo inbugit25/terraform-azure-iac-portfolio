@@ -1,0 +1,47 @@
+variable "name_prefix" {
+  type        = string
+  description = "Prefix for NSG name."
+}
+
+variable "location" {
+  type        = string
+}
+
+variable "resource_group_name" {
+  type        = string
+}
+
+variable "tags" {
+  type        = map(string)
+  default     = {}
+}
+
+variable "inbound_rules" {
+  description = "List of inbound rules."
+  type = list(object({
+    name                       = string
+    priority                   = number
+    protocol                   = string
+    source_port_range          = string
+    destination_port_range     = string
+    source_address_prefix      = string
+    destination_address_prefix = string
+    access                     = string
+  }))
+  default = []
+}
+
+variable "outbound_rules" {
+  description = "List of outbound rules."
+  type = list(object({
+    name                       = string
+    priority                   = number
+    protocol                   = string
+    source_port_range          = string
+    destination_port_range     = string
+    source_address_prefix      = string
+    destination_address_prefix = string
+    access                     = string
+  }))
+  default = []
+}
