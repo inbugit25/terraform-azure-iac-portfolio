@@ -1,8 +1,0 @@
-terraform {
-  backend "azurerm" {
-    resource_group_name  = "tfstate-rg"          # TODO: change to your backend RG
-    storage_account_name = "tfstateaccount1234"  # TODO: change to your storage account
-    container_name       = "tfstate"             # TODO: make sure this container exists
-    # key is provided via -backend-config="key=XXX" in pipeline
-  }
-}

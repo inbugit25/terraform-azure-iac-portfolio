@@ -1,0 +1,114 @@
+trigger:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  TF_WORKING_DIR: 'infra'
+  ENV_NAME: 'test'
+  TFVARS_FILE: 'environments/test.tfvars'
+  STATE_KEY: 'test.terraform.tfstate'
+  AZDO_ENVIRONMENT: 'test'
+
+stages:
+- stage: CI
+  displayName: 'Terraform CI - Test'
+  jobs:
+  - job: ValidateAndPlan
+    displayName: 'Validate and Plan - Test'
+    steps:
+    - checkout: self
+
+    - task: TerraformInstaller@1
+      inputs:
+        terraformVersion: 'latest'
+
+    - task: Bash@3
+      displayName: 'Terraform Init (Test)'
+      inputs:
+        targetType: 'inline'
+        script: |
+          cd $(TF_WORKING_DIR)
+          terraform init \
+            -backend-config="key=$(STATE_KEY)"
+
+    - task: Bash@3
+      displayName: 'Terraform Validate'
+      inputs:
+        targetType: 'inline'
+        script: |
+          cd $(TF_WORKING_DIR)
+          terraform validate
+
+    - task: Bash@3
+      displayName: 'Terraform Plan (Test)'
+      inputs:
+        targetType: 'inline'
+        script: |
+          cd $(TF_WORKING_DIR)
+          terraform plan \
+            -var-file=../$(TFVARS_FILE) \
+            -out=tfplan-$(ENV_NAME)
+
+    - task: PublishBuildArtifacts@1
+      displayName: 'Publish Test Plan'
+      inputs:
+        PathtoPublish: '$(TF_WORKING_DIR)/tfplan-$(ENV_NAME)'
+        ArtifactName: 'tfplan-$(ENV_NAME)'
+        publishLocation: 'Container'
+
+- stage: CD
+  displayName: 'Terraform CD - Test'
+  dependsOn: CI
+  condition: succeeded()
+  jobs:
+  - deployment: Apply
+    displayName: 'Apply Terraform - Test'
+    environment: '$(AZDO_ENVIRONMENT)'  # configure approvals in Azure DevOps
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - checkout: self
+
+          - task: DownloadBuildArtifacts@1
+            displayName: 'Download Test Plan'
+            inputs:
+              buildType: 'current'
+              artifactName: 'tfplan-$(ENV_NAME)'
+              downloadPath: '$(Pipeline.Workspace)'
+
+          - task: TerraformInstaller@1
+            inputs:
+              terraformVersion: 'latest'
+
+          - task: AzureCLI@2
+            displayName: 'Azure Login (Test)'
+            inputs:
+              azureSubscription: 'sc-terraform-azure'  # TODO
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                echo "Logged into Azure for Test."
+              addSpnToEnvironment: true
+
+          - task: Bash@3
+            displayName: 'Terraform Init (Test)'
+            inputs:
+              targetType: 'inline'
+              script: |
+                cd $(TF_WORKING_DIR)
+                terraform init \
+                  -backend-config="key=$(STATE_KEY)"
+
+          - task: Bash@3
+            displayName: 'Terraform Apply (Test)'
+            inputs:
+              targetType: 'inline'
+              script: |
+                cd $(TF_WORKING_DIR)
+                cp $(Pipeline.Workspace)/tfplan-$(ENV_NAME)/tfplan-$(ENV_NAME) ./tfplan-$(ENV_NAME)
+                terraform apply -auto-approve tfplan-$(ENV_NAME)
